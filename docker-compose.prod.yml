@@ -12,9 +12,14 @@ services:
       - .env # PORT + DATABASE_URL (Prisma)
     environment:
       - NODE_ENV=production
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-fileserver}:${POSTGRES_PASSWORD:-fileserver}@postgres:5432/${POSTGRES_DB:-fileserver}
       - S3_ENDPOINT=http://rustfs:9000 # dari host: http://localhost:9000
     depends_on:
-      - rustfs
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    command: ["sh", "-c", "npx prisma db push && npm start"]
     restart: unless-stopped
 
   dashboard:
@@ -26,6 +31,24 @@ services:
       - API_PROXY=http://app:6969
     depends_on:
       - app
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: fileserver-postgres-prod
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-fileserver}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-fileserver}
+      - POSTGRES_DB=${POSTGRES_DB:-fileserver}
+    ports:
+      - "5433:5432" # host 5433 supaya tidak bentrok dengan Postgres lain
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fileserver} -d ${POSTGRES_DB:-fileserver}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   rustfs:
@@ -61,3 +84,6 @@ services:
     entrypoint: ["node", "scripts/s3-upload.js"]
     command: ["/host/storage/uploads"]
     restart: "no"
+
+volumes:
+  postgres_data:
