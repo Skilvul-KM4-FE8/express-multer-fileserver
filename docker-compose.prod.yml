@@ -45,3 +45,19 @@ services:
       - ./rustfs-data:/data # data bucket disimpan di folder repo
     restart: unless-stopped
 
+
+  s3-upload:
+    build: .
+    image: express-multer-fileserver
+    profiles: ["tools"] # one-shot: docker compose run --rm s3-upload /host/<folder> [prefix]
+    env_file:
+      - .env
+    environment:
+      - S3_ENDPOINT=http://rustfs:9000
+    depends_on:
+      - rustfs
+    volumes:
+      - ./:/host:ro # semua folder repo bisa diakses di /host
+    entrypoint: ["node", "scripts/s3-upload.js"]
+    command: ["/host/storage/uploads"]
+    restart: "no"
