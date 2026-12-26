@@ -25,8 +25,8 @@ File server berbasis Express 5 + Multer (memory) dengan storage **bucket S3 self
 - Node 20+ (runtime container) / Bun (dev + script)
 - Express 5, Multer (memoryStorage), Morgan, CORS
 - `@aws-sdk/client-s3` → RustFS (S3-compatible), kompatibel Cloudflare R2 / AWS S3
-- Prisma 6 + Postgres
-- Docker Compose: `app`, `dashboard`, `rustfs`, `s3-upload` (one-shot)
+- Prisma 6 + Postgres 16 (service `postgres` di docker-compose)
+- Docker Compose: `app`, `dashboard`, `postgres`, `rustfs`, `s3-upload` (one-shot)
 
 ## Struktur
 
@@ -68,7 +68,10 @@ storage/uploads/             Folder lama, tidak dibaca app lagi
 
 ```bash
 PORT="6969"
-DATABASE_URL="postgresql://..."          # wajib untuk tracking
+POSTGRES_USER=fileserver
+POSTGRES_PASSWORD=fileserver
+POSTGRES_DB=fileserver
+DATABASE_URL=postgresql://fileserver:fileserver@localhost:5433/fileserver  # host; container di-override ke @postgres:5432
 PUBLIC_BASE_URL=https://file.santosatechid.cloud  # basis fileUrl
 S3_ENDPOINT=http://localhost:9000        # dari host; container di-override ke http://rustfs:9000
 S3_BUCKET=fileserver
@@ -84,9 +87,9 @@ Tanpa `S3_*` upload ditolak (`S3 belum dikonfigurasi`) — tidak ada fallback di
 
 ```bash
 bun install
-bunx prisma db push      # bikin tabel file_records
-docker compose up -d rustfs   # bucket S3 di :9000 (console :9001)
-bun run dev              # API :6969
+docker compose up -d postgres rustfs   # Postgres :5433 (host) + bucket S3 :9000 (console :9001)
+bunx prisma db push                    # bikin tabel file_records
+bun run dev                            # API :6969
 bun run dev:dashboard    # dashboard :5173
 ```
 
@@ -105,7 +108,8 @@ docker compose -f docker-compose.prod.yml up -d --build
 
 Service:
 
-- `app` — API, `S3_ENDPOINT=http://rustfs:9000`, tunggu `rustfs`, buat bucket otomatis
+- `postgres` — Postgres 16, port host `5433:5432`, volume `postgres_data`, healthcheck `pg_isready`
+- `app` — API, `S3_ENDPOINT=http://rustfs:9000`, `DATABASE_URL=...@postgres:5432`, jalankan `prisma db push` saat start, tunggu `postgres` healthy + `rustfs`, buat bucket otomatis
 - `dashboard` — Vite preview, proxy `/api` ke app
 - `rustfs` — S3 self-hosted (`RUSTFS_ACCESS_KEY`/`RUSTFS_SECRET_KEY` dari env `S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`), data di volume `rustfs_data` (edit lokal: bind `./rustfs-data`)
 - `s3-upload` — one-shot, profile `tools`, tidak jalan saat `up`
