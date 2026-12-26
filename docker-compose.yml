@@ -13,6 +13,9 @@ services:
       - .env # PORT + DATABASE_URL (Prisma)
     environment:
       - NODE_ENV=development
+      - S3_ENDPOINT=http://rustfs:9000 # dari host: http://localhost:9000
+    depends_on:
+      - rustfs
     restart: unless-stopped
 
   dashboard:
@@ -25,3 +28,23 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: fileserver-rustfs
+    ports:
+      - "9000:9000" # S3 API
+      - "9001:9001" # Console
+    environment:
+      - RUSTFS_VOLUMES=/data
+      - RUSTFS_ADDRESS=0.0.0.0:9000
+      - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
+      - RUSTFS_CONSOLE_ENABLE=true
+      - RUSTFS_ACCESS_KEY=${S3_ACCESS_KEY_ID:-minioadmin}
+      - RUSTFS_SECRET_KEY=${S3_SECRET_ACCESS_KEY:-minioadmin123}
+    volumes:
+      - rustfs_data:/data
+    restart: unless-stopped
+
+volumes:
+  rustfs_data:

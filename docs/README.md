@@ -5,6 +5,7 @@ Satu-satunya hal yang perlu kamu tahu untuk integrasi ada di file ini.
 
 - Runtime: Node 20+ (`node server.js`)
 - Port default: `6969` (env `PORT`)
+- Base URL produksi: `https://file.santosatechid.cloud` (prefix file: `/storage/uploads/<filename>`)
 - Base URL dev: `http://localhost:6969`
 - Auth: **tidak ada**. Semua endpoint publik.
 - Storage fisik: `<repo>/storage/uploads/` (di-override volume docker)
@@ -47,9 +48,11 @@ Kosongkan salah satu → fallback disk `storage/uploads/`.
 - `/storage/uploads/<filename>` diserve static dulu; kalau tidak ada di disk, di-proxy dari bucket dengan `Content-Type` asli.
 - Path traversal ditolak (`../` → `404`).
 
-## Auto cleanup (cron mingguan)
+## Auto cleanup (cron mingguan) — NONAKTIF
 
-Saat server start, `services/cleanup.service.js` langsung jalan sekali lalu tiap **7 hari**: file yang tidak diakses **lebih dari 60 hari** dihapus (disk + bucket + row DB).
+Cleanup otomatis **dimatikan**: `server.js` tidak memanggil `startCleanupSchedule()`, jadi file tidak pernah dihapus otomatis. File hanya terhapus lewat `DELETE /api/files/:filename`. Kode cleanup masih ada di `services/cleanup.service.js` bila mau diaktifkan lagi.
+
+Catatan perilaku saat aktif (bila dipanggil manual):
 
 - "Tidak diakses" = `lastAccessedAt ?? createdAt` (row DB) atau `mtime`/`LastModified` file bila tanpa row.
 - Akses dicatat dari `GET /api/files/:filename` **dan** `GET /storage/uploads/:filename` (lokal maupun S3/R2), jadi file yang masih dipanggil lewat `<img src>` tidak ikut terhapus.
@@ -120,7 +123,7 @@ Response `201`:
 ```
 
 Yang disimpan di DB kamu: **`data.filename`** (bukan `originalname`, bukan `fileUrl`).
-`fileUrl` dihitung dari request (`req.protocol` + `Host`), jadi berubah sesuai domain yang dipakai akses — jangan di-hardcode.
+`fileUrl` = `PUBLIC_BASE_URL` (env, mis. `https://file.santosatechid.cloud`) + `/storage/uploads/<filename>`. Tanpa env itu, fallback ke `req.protocol` + `Host`.
 
 ### List
 
@@ -298,6 +301,6 @@ Tidak ada file → `500`, bukan `400`. Perlakukan `500` di upload sebagai "kemun
 | Metadata (ukuran, tanggal, uploader) | simpan di DB aplikasi, atau tambah index JSON di `services/file.service.js` |
 | Auth | middleware sebelum `uploadRouter` di `app.js` |
 | Pindah total ke object storage (tanpa disk) | env `S3_*` sudah cukup; hapus fallback lokal di `services/file.service.js` |
-| Ubah ambang cleanup | env `PURGE_DAYS`, interval di `services/cleanup.service.js` |
+| Aktifkan lagi cleanup | panggil `startCleanupSchedule()` di `server.js` |
 
 Semua fakta di atas dicek langsung ke server berjalan pada 2026-11-15 (health, upload tiap ekstensi, spoof mimetype, limit 5 MB, 404, traversal, delete).

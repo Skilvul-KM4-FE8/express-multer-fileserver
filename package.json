@@ -9,7 +9,8 @@
     "dev:dashboard": "cd dashboard && bun run dev",
     "build:dashboard": "cd dashboard && bun run build",
     "db:push": "prisma db push",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "s3:upload": "bun scripts/s3-upload.js"
   },
   "keywords": [],
   "author": "",

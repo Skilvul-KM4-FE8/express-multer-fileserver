@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://localhost:6969",
+      "url": "https://file.santosatechid.cloud",
       "description": "Dev"
     }
   ],
@@ -62,7 +62,7 @@
                     "path": null,
                     "createdAt": "2026-11-15T12:00:07.977Z"
                   },
-                  "fileUrl": "http://localhost:6969/storage/uploads/file-1794744007965-187349859.png"
+                  "fileUrl": "https://file.santosatechid.cloud/storage/uploads/file-1794744007965-187349859.png"
                 }
               }
             }

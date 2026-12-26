@@ -8,8 +8,9 @@ exports.uploadFile = async (req, res, next) => {
 
     const { filename, storage } = await FileService.saveFile(req.file);
 
-    // Membuat URL lengkap yang bisa diakses dari frontend
-    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    // URL publik: PUBLIC_BASE_URL (domain + prefix, mis. https://file.santosatechid.cloud)
+    // diutamakan supaya https/domain di belakang reverse proxy tetap benar.
+    const baseUrl = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get("host")}`).replace(/\/+$/, "");
     const fileUrl = `${baseUrl}/storage/uploads/${filename}`;
 
     const fileInfo = {
