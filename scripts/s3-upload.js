@@ -47,9 +47,9 @@ function walk(dir, out) {
 }
 
 async function main() {
-  const [srcArg, prefix = ""] = process.argv.slice(2);
+  const [srcArg, prefixArg] = process.argv.slice(2);
   if (!srcArg) {
-    console.error("Pakai: bun scripts/s3-upload.js <folder> [prefix]");
+    console.error("Pakai: bun scripts/s3-upload.js <folder> [prefix] (default prefix: S3_PREFIX / storage/uploads)");
     process.exit(1);
   }
   if (!s3.enabled) {
@@ -79,7 +79,8 @@ async function main() {
     seen.set(name, file);
   }
 
-  const cleanPrefix = prefix.replace(/\/+$/, "");
+  // Prefix default samakan dengan key app (URL /storage/uploads/<filename>).
+  const cleanPrefix = (prefixArg ?? s3.prefix ?? "").replace(/^\/+|\/+$/g, "");
   const toKey = (name) => (cleanPrefix ? `${cleanPrefix}/${name}` : name);
 
   let uploaded = 0;
@@ -146,7 +147,7 @@ async function main() {
     for (const { key } of missing) console.error(`  - ${key}`);
     process.exit(1);
   }
-  console.log(`Terverifikasi di bucket "${s3.bucket}": ${files.length}/${files.length} file`);
+  console.log(`Terverifikasi di bucket "${s3.bucket}" (prefix "${cleanPrefix || "-"}"): ${files.length}/${files.length} file`);
   if (failed) process.exit(1);
 }
 

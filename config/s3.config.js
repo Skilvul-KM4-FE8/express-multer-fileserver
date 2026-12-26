@@ -19,6 +19,11 @@ const client = configured
 
 const bucket = process.env.S3_BUCKET;
 
+// Prefix key di bucket = path URL publik, default "storage/uploads"
+// (https://<domain>/storage/uploads/<filename> → key storage/uploads/<filename>).
+const prefix = (process.env.S3_PREFIX ?? "storage/uploads").replace(/^\/+|\/+$/g, "");
+const keyFor = (filename) => (prefix ? `${prefix}/${filename}` : filename);
+
 // Bikin bucket kalau belum ada. Idempotent: dipanggil server start & script upload.
 async function ensureBucket() {
   if (!client) return false;
@@ -40,6 +45,8 @@ async function ensureBucket() {
 module.exports = {
   enabled: Boolean(client),
   client,
-  bucket: process.env.S3_BUCKET,
+  bucket,
+  prefix,
+  keyFor,
   ensureBucket,
 };

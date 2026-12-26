@@ -38,12 +38,12 @@ Tanpa env ini, upload akan ditolak (`S3 belum dikonfigurasi`) — tidak ada fall
 
 | Aksi | Implementasi |
 |---|---|
-| Upload baru | `PutObject`, object key = `<filename>` (root bucket), body = buffer memori multer (maks 5MB) |
-| List / stats | `ListObjectsV2` (dipaginasi) |
+| Upload baru | `PutObject`, object key = `storage/uploads/<filename>` (prefix env `S3_PREFIX`, default `storage/uploads` = path URL), body = buffer memori multer (maks 5MB) |
+| List / stats | `ListObjectsV2` dengan prefix (`S3_PREFIX`), nama file di-return tanpa prefix |
 | Download | `GetObject` diproxy lewat server di `/storage/uploads/<filename>` |
 | Hapus | `DeleteObject` + hapus row `file_records` |
 
-- File lama di `storage/uploads/` tidak lagi dibaca — pindahkan ke bucket pakai `bun run s3:upload storage/uploads`.
+- File lama di `storage/uploads/` tidak dibaca app — pindahkan ke bucket: `bun run s3:upload storage/uploads` (otomatis pakai prefix `S3_PREFIX` = `storage/uploads`), atau lewat docker: `docker compose run --rm s3-upload`.
 - Path traversal ditolak (`../` → `404`).
 
 ## Auto cleanup (cron mingguan) — NONAKTIF

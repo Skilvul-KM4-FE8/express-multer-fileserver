@@ -40,7 +40,7 @@ class FileService {
     await s3.client.send(
       new PutObjectCommand({
         Bucket: s3.bucket,
-        Key: filename,
+        Key: s3.keyFor(filename),
         Body: file.buffer,
         ContentType: file.mimetype,
       })
@@ -54,7 +54,7 @@ class FileService {
 
     try {
       const object = await s3.client.send(
-        new GetObjectCommand({ Bucket: s3.bucket, Key: name })
+        new GetObjectCommand({ Bucket: s3.bucket, Key: s3.keyFor(name) })
       );
       return {
         stream: object.Body,
@@ -72,7 +72,7 @@ class FileService {
     if (!s3.enabled) return false;
     try {
       await s3.client.send(
-        new HeadObjectCommand({ Bucket: s3.bucket, Key: filename })
+        new HeadObjectCommand({ Bucket: s3.bucket, Key: s3.keyFor(filename) })
       );
       return true;
     } catch (err) {
@@ -87,7 +87,7 @@ class FileService {
     if (!(await this.remoteExists(name))) return false;
 
     await s3.client.send(
-      new DeleteObjectCommand({ Bucket: s3.bucket, Key: name })
+      new DeleteObjectCommand({ Bucket: s3.bucket, Key: s3.keyFor(name) })
     );
 
     // Tunggu row DB ikut terhapus supaya state langsung konsisten.
@@ -105,12 +105,19 @@ class FileService {
     let token;
     do {
       const page = await s3.client.send(
-        new ListObjectsV2Command({ Bucket: s3.bucket, ContinuationToken: token })
+        new ListObjectsV2Command({
+          Bucket: s3.bucket,
+          Prefix: s3.prefix ? `${s3.prefix}/` : undefined,
+          ContinuationToken: token,
+        })
       );
       for (const item of page.Contents || []) {
         if (!item.Key || item.Key.endsWith("/")) continue; // folder marker, bukan file
+        // Key lengkap = <prefix>/<filename>; API memakai nama file saja.
+        const filename = s3.prefix ? item.Key.slice(s3.prefix.length + 1) : item.Key;
+        if (filename.includes("/")) continue; // objek di subfolder lain, bukan dari app
         objects.push({
-          filename: item.Key,
+          filename,
           size: item.Size ?? 0,
           uploadedAt: item.LastModified ?? null,
         });
