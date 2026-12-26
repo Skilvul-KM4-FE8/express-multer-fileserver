@@ -23,25 +23,8 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan("dev"));
 
-// Static files. Akses file lokal juga dicatat, supaya cron tidak menghapus
-// file yang masih dipanggil lewat <img src>/<video>/PDF viewer.
-const storageDir = path.join(__dirname, "storage");
-const storageStatic = express.static(storageDir);
-
-app.use("/storage", (req, res, next) => {
-  if (req.method === "GET") {
-    res.on("finish", () => {
-      if (res.statusCode !== 200) return;
-      const match = /^\/uploads\/([^/?]+)/.exec(req.url);
-      if (match && !res.locals.accessTracked) {
-        FileService.recordAccess(decodeURIComponent(match[1]));
-      }
-    });
-  }
-  storageStatic(req, res, next);
-});
-
-// File di S3 dilewatkan lewat URL yang sama saat tidak ada di disk.
+// File dari bucket dilayani lewat /storage/uploads/<filename> dengan
+// Content-Type asli; akses dicatat supaya statistik pemakaian akurat.
 app.get("/storage/uploads/:filename", async (req, res, next) => {
   try {
     const file = await FileService.getFile(req.params.filename);
@@ -49,7 +32,6 @@ app.get("/storage/uploads/:filename", async (req, res, next) => {
       return res.status(404).json({ success: false, message: "File tidak ditemukan" });
     }
     if (file.mimetype) res.type(file.mimetype);
-    res.locals.accessTracked = true;
     FileService.recordAccess(req.params.filename, file.size);
     file.stream.pipe(res);
   } catch (error) {
@@ -67,9 +49,6 @@ app.get("/api/docs", (req, res) => {
 app.get("/api/openapi.json", (req, res) => {
   res.sendFile(path.join(__dirname, "docs/openapi.json"));
 });
-
-// //files
-// app.use("/files", express.static(path.join(__dirname, "storage/uploads")));
 
 // Error handling
 app.use(errorHandler);

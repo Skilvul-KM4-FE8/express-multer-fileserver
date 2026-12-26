@@ -1,6 +1,6 @@
 # File Server — Integration Docs
 
-Server upload/download file berbasis Express 5 + Multer disk storage.
+Server upload/download file berbasis Express 5 + Multer (memory) dengan storage bucket S3-compatible (RustFS).
 Satu-satunya hal yang perlu kamu tahu untuk integrasi ada di file ini.
 
 - Runtime: Node 20+ (`node server.js`)
@@ -8,7 +8,7 @@ Satu-satunya hal yang perlu kamu tahu untuk integrasi ada di file ini.
 - Base URL produksi: `https://file.santosatechid.cloud` (prefix file: `/storage/uploads/<filename>`)
 - Base URL dev: `http://localhost:6969`
 - Auth: **tidak ada**. Semua endpoint publik.
-- Storage fisik: `<repo>/storage/uploads/` (di-override volume docker)
+- Storage: bucket S3 self-hosted (RustFS di docker-compose), data di `<repo>/rustfs-data/`
 
 ## Jalankan
 
@@ -22,7 +22,7 @@ curl localhost:6969/api/health
 
 `.env` wajib berisi `DATABASE_URL` (Postgres/Neon, `sslmode=require`) dan optional `PORT`.
 
-Storage opsional ke bucket S3-compatible (Cloudflare R2 / MinIO / AWS S3) — isi keempat env ini dan **upload baru langsung masuk bucket**, tanpa menyentuh disk:
+Storage = bucket S3-compatible (RustFS self-hosted; juga jalan dengan R2/AWS S3). Isi env ini:
 
 ```bash
 S3_ENDPOINT="https://<account-id>.r2.cloudflarestorage.com"
@@ -32,20 +32,18 @@ S3_ACCESS_KEY_ID="..."
 S3_SECRET_ACCESS_KEY="..."
 ```
 
-Kosongkan salah satu → fallback disk `storage/uploads/`.
+Tanpa env ini, upload akan ditolak (`S3 belum dikonfigurasi`) — tidak ada fallback disk.
 
-## Storage: lokal + bucket
+## Storage: bucket
 
-| Aksi | Lokal | Bucket |
-|---|---|---|
-| Upload baru | `storage/uploads/` | object key = `<filename>` (root bucket) |
-| List / stats | `readdir` + `stat` | `ListObjectsV2` (dipaginasi) |
-| Download | stream disk | `GetObject` diproxy lewat server |
-| Hapus | `unlink` | `DeleteObject` + `unlink` bila ada salinan lokal |
+| Aksi | Implementasi |
+|---|---|
+| Upload baru | `PutObject`, object key = `<filename>` (root bucket), body = buffer memori multer (maks 5MB) |
+| List / stats | `ListObjectsV2` (dipaginasi) |
+| Download | `GetObject` diproxy lewat server di `/storage/uploads/<filename>` |
+| Hapus | `DeleteObject` + hapus row `file_records` |
 
-- Nama file identik di kedua backend, jadi `fileUrl` / `/storage/uploads/<filename>` **tidak berubah** setelah pindah ke bucket.
-- File lama di `storage/uploads/` tetap bisa di-list, di-download, dan dihapus — digabung dengan isi bucket (nama sama → yang lokal menang).
-- `/storage/uploads/<filename>` diserve static dulu; kalau tidak ada di disk, di-proxy dari bucket dengan `Content-Type` asli.
+- File lama di `storage/uploads/` tidak lagi dibaca — pindahkan ke bucket pakai `bun run s3:upload storage/uploads`.
 - Path traversal ditolak (`../` → `404`).
 
 ## Auto cleanup (cron mingguan) — NONAKTIF
@@ -55,9 +53,9 @@ Cleanup otomatis **dimatikan**: `server.js` tidak memanggil `startCleanupSchedul
 Catatan perilaku saat aktif (bila dipanggil manual):
 
 - "Tidak diakses" = `lastAccessedAt ?? createdAt` (row DB) atau `mtime`/`LastModified` file bila tanpa row.
-- Akses dicatat dari `GET /api/files/:filename` **dan** `GET /storage/uploads/:filename` (lokal maupun S3/R2), jadi file yang masih dipanggil lewat `<img src>` tidak ikut terhapus.
+- Akses dicatat dari `GET /api/files/:filename` **dan** `GET /storage/uploads/:filename`, jadi file yang masih dipanggil lewat `<img src>` tidak ikut terhapus.
 - File baru yang belum pernah didownload **tidak** ikut terhapus — dibuat < 60 hari tetap aman.
-- Objek bucket yang tidak pernah lewat aplikasi ini (tanpa row `file_records` dan bukan file lokal) **tidak** dihapus cron; folder marker (`key/`) juga diabaikan.
+- Objek bucket tanpa row `file_records` (mis. diupload lewat script) **tidak** dihapus cron; folder marker (`key/`) juga diabaikan.
 - Ubah ambang: env `PURGE_DAYS` (default `60`).
 - Interval tetap 7 hari (`WEEK_MS` di service); tidak ada request endpoint untuk trigger manual.
 
@@ -71,8 +69,9 @@ npm run build:dashboard   # hasil statis di dashboard/dist
 Docker:
 
 ```bash
-docker compose up -d --build      # dev, ./storage di-mount ke host
-docker compose -f docker-compose.prod.yml up -d --build   # prod, named volume
+docker compose up -d --build      # dev
+docker compose -f docker-compose.prod.yml up -d --build   # prod
+# data bucket ada di ./rustfs-data (bind mount ke /data)
 ```
 
 Dashboard ikut jalan sebagai service `dashboard` di `http://localhost:5173`.
@@ -115,7 +114,7 @@ Response `201`:
     "originalname": "t.png",
     "mimetype": "image/png",
     "size": 2056,
-    "path": "/srv/app/storage/uploads/file-1794744007965-187349859.png",
+    "path": null,
     "createdAt": "2026-11-15T12:00:07.977Z"
   },
   "fileUrl": "http://localhost:6969/storage/uploads/file-1794744007965-187349859.png"
@@ -164,7 +163,7 @@ curl "http://localhost:6969/api/stats?days=60"
 }
 ```
 
-`days` default `60`. `unused` = `lastAccessedAt` null atau lebih tua dari `days`; file yang tidak punya row DB (mis. ditaruh manual di `storage/uploads`) dihitung `unused`.
+`days` default `60`. `unused` = `lastAccessedAt` null atau lebih tua dari `days`; file yang tidak punya row DB (mis. diupload lewat script) dihitung `unused`.
 
 Disk tetap sumber kebenaran daftar file; Postgres hanya menyimpan metadata akses. Tracking di-log kalau gagal dan tidak pernah menggagalkan upload/download.
 

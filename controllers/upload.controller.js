@@ -19,7 +19,7 @@ exports.uploadFile = async (req, res, next) => {
       mimetype: req.file.mimetype,
       size: req.file.size,
       storage,
-      path: storage === "local" ? FileService.localPath(filename) : null,
+      path: null,
       createdAt: new Date(),
     };
 

@@ -13,8 +13,6 @@ COPY . .
 
 RUN npx prisma generate
 
-RUN mkdir -p /usr/src/app/storage/uploads
-
 EXPOSE 6969
 
 CMD ["npm", "start"]

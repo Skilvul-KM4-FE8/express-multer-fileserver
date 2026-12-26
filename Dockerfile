@@ -19,9 +19,6 @@ COPY . .
 # Generate Prisma Client
 RUN npx prisma generate
 
-# Buat folder storage jika belum ada
-RUN mkdir -p /usr/src/app/storage/uploads
-
 # Port yang digunakan aplikasi
 EXPOSE 6969
 
